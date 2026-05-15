@@ -1,6 +1,7 @@
 import express from "express";
 import axios from "axios";
 import dotenv from "dotenv";
+
 import { getInstallationToken } from "./github.js";
 import { parseDeployCommand } from "./parser.js";
 
@@ -26,14 +27,28 @@ app.post("/webhook", async (req, res) => {
 
   const comment = req.body.comment?.body || "";
 
+  // Ignorar comentarios que no sean deploy
   if (!comment.startsWith("/deploy-paas")) {
     return res.sendStatus(200);
   }
 
+  // Repo dinámico
   const repoOwner = req.body.repository.owner.login;
   const repoName = req.body.repository.name;
 
-  const inputs = parseDeployCommand(comment);
+  // Branch del PR
+  const ref = req.body.pull_request.head.ref;
+
+  // Número PR
+  const prNumber = req.body.issue.number;
+
+  // Parse command
+  const parsedInputs = parseDeployCommand(comment);
+
+  const inputs = {
+    ...parsedInputs,
+    PR_NUMBER: prNumber.toString()
+  };
 
   if (!inputs.SUPRAENVS || !inputs.ENVS) {
     return res.status(400).send("Invalid command");
@@ -45,8 +60,6 @@ app.post("/webhook", async (req, res) => {
       GITHUB_APP_ID,
       GITHUB_INSTALLATION_ID
     );
-
-    const ref = req.body.pull_request.head.ref;
 
     await axios.post(
       `https://api.github.com/repos/${repoOwner}/${repoName}/actions/workflows/paas-maven-deploy-snapshots.yml/dispatches`,
@@ -62,11 +75,15 @@ app.post("/webhook", async (req, res) => {
       }
     );
 
-    console.log(`Workflow triggered for ${repoOwner}/${repoName}`);
+    console.log(
+      `Workflow triggered for ${repoOwner}/${repoName} on branch ${ref}`
+    );
 
   } catch (err) {
 
-    console.error(err.response?.data || err.message);
+    console.error(
+      JSON.stringify(err.response?.data || err.message, null, 2)
+    );
   }
 
   res.sendStatus(200);
