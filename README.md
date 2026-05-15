@@ -1,24 +1,28 @@
-# GitHub ChatOps Deploy Bot - Setup Completo
+# GitHub ChatOps Deploy Bot - Configuración Completa con Render
 
-## Objetivo
+# Objetivo
 
-Implementar un sistema ChatOps donde un comentario en un Pull Request:
+Permitir ejecutar despliegues desde comentarios en Pull Requests usando:
 
 ```bash
 /deploy-paas --supraenv des --env des
 ```
 
-dispare automáticamente un GitHub Actions workflow:
+El flujo final es:
 
-```yaml
-paas-maven-deploy-snapshots.yml
+```text
+PR Comment
+   ↓
+GitHub App Webhook
+   ↓
+Node.js Bot (Render)
+   ↓
+workflow_dispatch
+   ↓
+GitHub Actions
+   ↓
+Maven + Docker Build + Push
 ```
-
-para:
-
-* compilar Maven
-* generar imagen Docker
-* publicar en Distribution Platform
 
 ---
 
@@ -26,23 +30,23 @@ para:
 
 ```text
 GitHub PR Comment
-        ↓
-GitHub App Webhook
-        ↓
-Node.js Bot (Express)
-        ↓
+      ↓
+GitHub App
+      ↓
+Render Webhook Bot
+      ↓
 GitHub REST API
-        ↓
+      ↓
 workflow_dispatch
-        ↓
+      ↓
 GitHub Actions Workflow
-        ↓
-Maven + Docker + Publish
+      ↓
+Docker Publish
 ```
 
 ---
 
-# 1. Crear el Workflow GitHub Actions
+# 1. Crear Workflow GitHub Actions
 
 Ruta:
 
@@ -50,7 +54,7 @@ Ruta:
 .github/workflows/paas-maven-deploy-snapshots.yml
 ```
 
-Contenido:
+Contenido final:
 
 ```yaml
 name: paas-maven-deploy-snapshots
@@ -74,7 +78,7 @@ permissions:
 
 env:
   JAVA_VERSION: '21'
-  IMAGE_NAME: order-processing
+  IMAGE_NAME: lgomezs/order-processing
   REGISTRY: ${{ secrets.REGISTRY_URL }}
 
 jobs:
@@ -88,6 +92,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Print workflow inputs
+        run: |
+          echo "SUPRAENVS=${{ inputs.SUPRAENVS }}"
+          echo "ENVS=${{ inputs.ENVS }}"
+
       - name: Setup JDK 21
         uses: actions/setup-java@v4
         with:
@@ -95,9 +104,15 @@ jobs:
           java-version: ${{ env.JAVA_VERSION }}
           cache: maven
 
+      - name: Verify Maven installation
+        run: mvn -version
+
       - name: Validate snapshot version
         run: |
-          VERSION=$(./mvnw help:evaluate -Dexpression=project.version -q -DforceStdout)
+          VERSION=$(mvn help:evaluate \
+            -Dexpression=project.version \
+            -q \
+            -DforceStdout)
 
           echo "Detected version: $VERSION"
 
@@ -107,9 +122,7 @@ jobs:
           fi
 
       - name: Build Quarkus application
-        run: |
-          chmod +x mvnw
-          ./mvnw clean package -DskipTests
+        run: mvn clean package -DskipTests
 
       - name: Validate Dockerfile.jvm exists
         run: |
@@ -118,18 +131,20 @@ jobs:
             exit 1
           fi
 
-      - name: Build Docker image using Dockerfile.jvm
+          echo "Dockerfile.jvm encontrado correctamente"
+
+      - name: Build Docker image
         run: |
           docker build \
             -f src/main/docker/Dockerfile.jvm \
             -t ${{ env.IMAGE_NAME }}:${{ github.sha }} .
 
-      - name: Login to Distribution Platform
+      - name: Login to DockerHub
         env:
           DP_USERNAME: ${{ secrets.DP_USERNAME }}
           DP_PASSWORD: ${{ secrets.DP_PASSWORD }}
         run: |
-          echo "${DP_PASSWORD}" | docker login ${{ env.REGISTRY }} \
+          echo "${DP_PASSWORD}" | docker login \
             -u "${DP_USERNAME}" \
             --password-stdin
 
@@ -154,7 +169,21 @@ jobs:
 
 ---
 
-# 2. Crear la GitHub App
+# 2. Secrets GitHub Actions
+
+Repositorio → Settings → Secrets and variables → Actions
+
+Crear:
+
+| Secret       | Valor                  |
+| ------------ | ---------------------- |
+| REGISTRY_URL | docker.io              |
+| DP_USERNAME  | usuario dockerhub      |
+| DP_PASSWORD  | dockerhub access token |
+
+---
+
+# 3. Crear GitHub App
 
 Ruta:
 
@@ -162,31 +191,31 @@ Ruta:
 GitHub → Settings → Developer Settings → GitHub Apps
 ```
 
-## Configuración
+---
 
-### App Name
+# 4. Configuración GitHub App
+
+## App Name
 
 ```text
 AppActionDeploy
 ```
 
-### Homepage URL
+## Homepage URL
 
 ```text
 https://github.com/lgomezs
 ```
 
-### Webhook URL
-
-Temporalmente usando localtunnel:
+## Webhook URL FINAL
 
 ```text
-https://brown-hotels-cheat.loca.lt/webhook
+https://webhook-github-ey48.onrender.com/webhook
 ```
 
 ---
 
-# 3. Configurar Permisos GitHub App
+# 5. Permisos GitHub App
 
 ## Repository Permissions
 
@@ -198,9 +227,7 @@ https://brown-hotels-cheat.loca.lt/webhook
 
 ---
 
-# 4. Suscribirse a Eventos
-
-## Subscribe to events
+# 6. Eventos Suscritos
 
 Activar:
 
@@ -208,17 +235,9 @@ Activar:
 Issue comment
 ```
 
-Esto permite reaccionar a comentarios en Pull Requests.
-
 ---
 
-# 5. Instalar la App en el Repo
-
-Ir a:
-
-```text
-Install App
-```
+# 7. Instalar GitHub App
 
 Seleccionar:
 
@@ -226,7 +245,7 @@ Seleccionar:
 All repositories
 ```
 
-o específicamente:
+o:
 
 ```text
 order-processing-temporalio
@@ -234,27 +253,37 @@ order-processing-temporalio
 
 ---
 
-# 6. Descargar Private Key
+# 8. Obtener Datos Necesarios
 
-En GitHub App:
+## App ID
 
-```text
-Generate private key
-```
-
-Guardar como:
+GitHub App → General
 
 ```text
-private-key.pem
+3725701
 ```
-
-NO subir a Git.
 
 ---
 
-# 7. Crear el Bot Node.js
+## Installation ID
 
-## Estructura
+Obtener desde:
+
+```bash
+https://api.github.com/app/installations
+```
+
+Resultado:
+
+```text
+132641794
+```
+
+---
+
+# 9. Crear Proyecto Node.js
+
+Estructura:
 
 ```text
 webhook/
@@ -262,13 +291,13 @@ webhook/
 ├── github.js
 ├── parser.js
 ├── package.json
-├── .env
-└── private-key.pem
+├── .gitignore
+└── .env
 ```
 
 ---
 
-# 8. package.json
+# 10. package.json
 
 ```json
 {
@@ -286,26 +315,6 @@ webhook/
     "jsonwebtoken": "^9.0.0"
   }
 }
-```
-
----
-
-# 9. Instalar Dependencias
-
-```bash
-npm install
-```
-
----
-
-# 10. Variables .env
-
-```env
-GITHUB_APP_ID=3725701
-GITHUB_INSTALLATION_ID=132641794
-GITHUB_REPO_OWNER=lgomezs
-GITHUB_REPO_NAME=order-processing-temporalio
-PORT=3000
 ```
 
 ---
@@ -329,11 +338,11 @@ export function parseDeployCommand(text) {
 # 12. github.js
 
 ```js
-import fs from "fs";
 import jwt from "jsonwebtoken";
 import axios from "axios";
 
-const PRIVATE_KEY = fs.readFileSync("./private-key.pem", "utf8");
+const PRIVATE_KEY =
+  process.env.GITHUB_PRIVATE_KEY.replace(/\\n/g, '\n');
 
 export function createJWT(appId) {
   const now = Math.floor(Date.now() / 1000);
@@ -381,6 +390,7 @@ import { parseDeployCommand } from "./parser.js";
 dotenv.config();
 
 const app = express();
+
 app.use(express.json());
 
 const {
@@ -390,6 +400,10 @@ const {
   GITHUB_REPO_NAME,
   PORT
 } = process.env;
+
+app.get("/", (req, res) => {
+  res.send("GitHub ChatOps Bot running");
+});
 
 app.post("/webhook", async (req, res) => {
   console.log(JSON.stringify(req.body, null, 2));
@@ -415,7 +429,7 @@ app.post("/webhook", async (req, res) => {
     await axios.post(
       `https://api.github.com/repos/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/actions/workflows/paas-maven-deploy-snapshots.yml/dispatches`,
       {
-        ref: "develop",
+        ref: "main",
         inputs
       },
       {
@@ -442,69 +456,76 @@ app.listen(PORT || 3000, () => {
 
 ---
 
-# 14. Ejecutar Localmente
+# 14. .gitignore
 
-## Iniciar bot
+```gitignore
+node_modules
+.env
+private-key.pem
+```
+
+---
+
+# 15. Variables Entorno Render
+
+En Render → Environment Variables
+
+| Variable               | Valor                       |
+| ---------------------- | --------------------------- |
+| GITHUB_APP_ID          | 3725701                     |
+| GITHUB_INSTALLATION_ID | 132641794                   |
+| GITHUB_REPO_OWNER      | lgomezs                     |
+| GITHUB_REPO_NAME       | order-processing-temporalio |
+| PORT                   | 3000                        |
+| GITHUB_PRIVATE_KEY     | contenido PEM completo      |
+
+---
+
+# 16. Crear Servicio Render
+
+Plataforma:
+
+https://render.com
+
+---
+
+# 17. Configuración Render
+
+## Runtime
+
+```text
+Node
+```
+
+## Build Command
+
+```bash
+npm install
+```
+
+## Start Command
 
 ```bash
 npm start
 ```
 
-Resultado esperado:
+---
+
+# 18. URL Final Render
 
 ```text
-Bot running on port 3000
+https://webhook-github-ey48.onrender.com
 ```
 
----
-
-# 15. Exponer Localhost a Internet
-
-Usando localtunnel:
-
-```bash
-npx localtunnel --port 3000
-```
-
-Resultado:
+Webhook GitHub App:
 
 ```text
-your url is: https://brown-hotels-cheat.loca.lt
+https://webhook-github-ey48.onrender.com/webhook
 ```
 
 ---
 
-# 16. Actualizar Webhook URL
-
-En GitHub App:
-
-```text
-Webhook URL:
-https://brown-hotels-cheat.loca.lt/webhook
-```
-
----
-
-# 17. Probar Manualmente con curl
-
-```bash
-curl -X POST http://localhost:3000/webhook \
-  -H "Content-Type: application/json" \
-  -d '{
-    "comment": {
-      "body": "/deploy-paas --supraenv des --env des"
-    }
-  }'
-```
-
-Resultado:
-
-* workflow_dispatch ejecutado
-* GitHub Action disparado
-
----
-
-# 18. Probar Desde Pull Request
+# 19. Flujo Final
 
 Comentario en PR:
 
@@ -512,75 +533,31 @@ Comentario en PR:
 /deploy-paas --supraenv des --env des
 ```
 
-Resultado:
-
-* GitHub App recibe webhook
-* Express procesa comentario
-* workflow_dispatch se ejecuta
-* GitHub Actions despliega
-
----
-
-# Problemas Encontrados y Soluciones
-
-## Error JWT
+Flujo:
 
 ```text
-A JSON web token could not be decoded
-```
-
-### Solución
-
-Usar App ID numérico:
-
-```env
-GITHUB_APP_ID=3725701
-```
-
-NO usar Client ID:
-
-```text
-Iv1.xxxxx
+PR Comment
+   ↓
+GitHub App Webhook
+   ↓
+Render Node.js Bot
+   ↓
+workflow_dispatch
+   ↓
+GitHub Actions
+   ↓
+Maven Build
+   ↓
+Docker Build
+   ↓
+Docker Push
 ```
 
 ---
 
-## Error 404 Workflow
+# 20. Resultado Final
 
-```text
-Not Found
-```
-
-### Soluciones
-
-* corregir owner repo
-* asegurar workflow existente
-* usar branch correcta
-* instalar correctamente GitHub App
-
----
-
-## workflows vacíos
-
-```json
-{
-  "total_count": 0,
-  "workflows": []
-}
-```
-
-### Solución
-
-* habilitar permisos Actions
-* instalar correctamente la App
-* verificar workflow válido
-* verificar Actions habilitado en repo
-
----
-
-# Resultado Final
-
-Comando en PR:
+Ahora cualquier comentario:
 
 ```bash
 /deploy-paas --supraenv des --env des
@@ -588,17 +565,8 @@ Comando en PR:
 
 dispara automáticamente:
 
-```text
-GitHub Comment
-    ↓
-Webhook GitHub App
-    ↓
-Node.js Bot
-    ↓
-workflow_dispatch
-    ↓
-GitHub Actions
-    ↓
-Maven + Docker + Publish
-```
-
+* workflow_dispatch
+* compilación Maven
+* build Docker
+* push DockerHub
+* despliegue snapshot
