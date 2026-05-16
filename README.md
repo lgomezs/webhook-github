@@ -1,4 +1,4 @@
-# GitHub ChatOps Deploy Bot - Configuración Completa con Render
+# GitHub ChatOps Deploy Bot - Arquitectura Completa
 
 # Objetivo
 
@@ -8,41 +8,54 @@ Permitir ejecutar despliegues desde comentarios en Pull Requests usando:
 /deploy-paas --supraenv des --env des
 ```
 
-El flujo final es:
+Y lograr automáticamente:
 
-```text
-PR Comment
-   ↓
-GitHub App Webhook
-   ↓
-Node.js Bot (Render)
-   ↓
-workflow_dispatch
-   ↓
-GitHub Actions
-   ↓
-Maven + Docker Build + Push
-```
+* detectar comentario PR
+* disparar GitHub Actions
+* compilar Maven
+* construir Docker
+* publicar imagen
+* comentar resultado en la PR
+* soportar múltiples repositorios
 
 ---
 
 # Arquitectura Final
 
 ```text
-GitHub PR Comment
-      ↓
-GitHub App
-      ↓
-Render Webhook Bot
-      ↓
-GitHub REST API
-      ↓
+PR Comment
+   ↓
+GitHub App Webhook
+   ↓
+Render Node.js Bot
+   ↓
 workflow_dispatch
-      ↓
-GitHub Actions Workflow
-      ↓
-Docker Publish
+   ↓
+GitHub Actions
+   ↓
+Maven Build
+   ↓
+Docker Build
+   ↓
+Docker Push
+   ↓
+PR Comment Status
 ```
+
+---
+
+# Tecnologías Utilizadas
+
+| Herramienta       | Uso               |
+| ----------------- | ----------------- |
+| GitHub App        | recibir webhooks  |
+| Node.js + Express | bot webhook       |
+| Render            | hosting bot       |
+| GitHub Actions    | CI/CD             |
+| DockerHub         | registry imágenes |
+| Maven             | build Java        |
+| Quarkus           | aplicación        |
+| workflow_dispatch | trigger workflows |
 
 ---
 
@@ -54,7 +67,9 @@ Ruta:
 .github/workflows/paas-maven-deploy-snapshots.yml
 ```
 
-Contenido final:
+---
+
+# Workflow Final
 
 ```yaml
 name: paas-maven-deploy-snapshots
@@ -72,9 +87,16 @@ on:
         required: true
         type: string
 
+      PR_NUMBER:
+        description: "Pull Request Number"
+        required: true
+        type: string
+
 permissions:
   contents: read
   packages: write
+  pull-requests: write
+  issues: write
 
 env:
   JAVA_VERSION: '21'
@@ -89,6 +111,7 @@ jobs:
     if: contains(inputs.SUPRAENVS, 'des') || contains(inputs.SUPRAENVS, 'pre')
 
     steps:
+
       - name: Checkout repository
         uses: actions/checkout@v4
 
@@ -96,6 +119,7 @@ jobs:
         run: |
           echo "SUPRAENVS=${{ inputs.SUPRAENVS }}"
           echo "ENVS=${{ inputs.ENVS }}"
+          echo "PR_NUMBER=${{ inputs.PR_NUMBER }}"
 
       - name: Setup JDK 21
         uses: actions/setup-java@v4
@@ -162,18 +186,53 @@ jobs:
       - name: Deployment summary
         run: |
           echo "Deploy snapshot completado"
-          echo "SUPRAENVS=${{ inputs.SUPRAENVS }}"
-          echo "ENVS=${{ inputs.ENVS }}"
-          echo "IMAGE=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.sha }}"
+
+      - name: Comment PR Success
+        if: success()
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: Number('${{ inputs.PR_NUMBER }}'),
+              body: `
+              ✅ Deploy completado correctamente
+
+              Environment:
+              - SUPRAENVS: ${{ inputs.SUPRAENVS }}
+              - ENVS: ${{ inputs.ENVS }}
+
+              Docker Image:
+              \`${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.sha }}\`
+              `
+            })
+
+      - name: Comment PR Failure
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: Number('${{ inputs.PR_NUMBER }}'),
+              body: `
+              ❌ Deploy falló
+
+              Revisar workflow:
+              https://github.com/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}
+              `
+            })
 ```
 
 ---
 
-# 2. Secrets GitHub Actions
+# 2. GitHub Secrets
 
 Repositorio → Settings → Secrets and variables → Actions
-
-Crear:
 
 | Secret       | Valor                  |
 | ------------ | ---------------------- |
@@ -188,12 +247,12 @@ Crear:
 Ruta:
 
 ```text
-GitHub → Settings → Developer Settings → GitHub Apps
+GitHub → Settings → Developer settings → GitHub Apps
 ```
 
 ---
 
-# 4. Configuración GitHub App
+# Configuración GitHub App
 
 ## App Name
 
@@ -207,7 +266,7 @@ AppActionDeploy
 https://github.com/lgomezs
 ```
 
-## Webhook URL FINAL
+## Webhook URL
 
 ```text
 https://webhook-github-ey48.onrender.com/webhook
@@ -215,7 +274,7 @@ https://webhook-github-ey48.onrender.com/webhook
 
 ---
 
-# 5. Permisos GitHub App
+# Permisos GitHub App
 
 ## Repository Permissions
 
@@ -227,7 +286,7 @@ https://webhook-github-ey48.onrender.com/webhook
 
 ---
 
-# 6. Eventos Suscritos
+# Eventos Suscritos
 
 Activar:
 
@@ -237,51 +296,17 @@ Issue comment
 
 ---
 
-# 7. Instalar GitHub App
+# Instalar GitHub App
 
 Seleccionar:
 
-```text
-All repositories
-```
-
-o:
-
-```text
-order-processing-temporalio
-```
+* All repositories
+  o
+* repositorios específicos
 
 ---
 
-# 8. Obtener Datos Necesarios
-
-## App ID
-
-GitHub App → General
-
-```text
-3725701
-```
-
----
-
-## Installation ID
-
-Obtener desde:
-
-```bash
-https://api.github.com/app/installations
-```
-
-Resultado:
-
-```text
-132641794
-```
-
----
-
-# 9. Crear Proyecto Node.js
+# 4. Proyecto Node.js
 
 Estructura:
 
@@ -297,7 +322,7 @@ webhook/
 
 ---
 
-# 10. package.json
+# package.json
 
 ```json
 {
@@ -319,12 +344,16 @@ webhook/
 
 ---
 
-# 11. parser.js
+# parser.js
 
 ```js
 export function parseDeployCommand(text) {
-  const supraenv = text.match(/--supraenv\s+(\w+)/)?.[1];
-  const env = text.match(/--env\s+(\w+)/)?.[1];
+
+  const supraenv =
+    text.match(/--supraenv\s+(\w+)/)?.[1];
+
+  const env =
+    text.match(/--env\s+(\w+)/)?.[1];
 
   return {
     SUPRAENVS: supraenv,
@@ -335,7 +364,7 @@ export function parseDeployCommand(text) {
 
 ---
 
-# 12. github.js
+# github.js
 
 ```js
 import jwt from "jsonwebtoken";
@@ -345,6 +374,7 @@ const PRIVATE_KEY =
   process.env.GITHUB_PRIVATE_KEY.replace(/\\n/g, '\n');
 
 export function createJWT(appId) {
+
   const now = Math.floor(Date.now() / 1000);
 
   return jwt.sign(
@@ -358,7 +388,11 @@ export function createJWT(appId) {
   );
 }
 
-export async function getInstallationToken(appId, installationId) {
+export async function getInstallationToken(
+  appId,
+  installationId
+) {
+
   const jwtToken = createJWT(appId);
 
   const res = await axios.post(
@@ -378,12 +412,13 @@ export async function getInstallationToken(appId, installationId) {
 
 ---
 
-# 13. server.js
+# server.js
 
 ```js
 import express from "express";
 import axios from "axios";
 import dotenv from "dotenv";
+
 import { getInstallationToken } from "./github.js";
 import { parseDeployCommand } from "./parser.js";
 
@@ -396,8 +431,6 @@ app.use(express.json());
 const {
   GITHUB_APP_ID,
   GITHUB_INSTALLATION_ID,
-  GITHUB_REPO_OWNER,
-  GITHUB_REPO_NAME,
   PORT
 } = process.env;
 
@@ -406,6 +439,7 @@ app.get("/", (req, res) => {
 });
 
 app.post("/webhook", async (req, res) => {
+
   console.log(JSON.stringify(req.body, null, 2));
 
   const comment = req.body.comment?.body || "";
@@ -414,22 +448,52 @@ app.post("/webhook", async (req, res) => {
     return res.sendStatus(200);
   }
 
-  const inputs = parseDeployCommand(comment);
+  const issue = req.body.issue;
+
+  if (!issue.pull_request) {
+    console.log("Comment is not from a PR");
+    return res.sendStatus(200);
+  }
+
+  const repoOwner = req.body.repository.owner.login;
+  const repoName = req.body.repository.name;
+
+  const prNumber = issue.number;
+
+  const parsedInputs = parseDeployCommand(comment);
+
+  const inputs = {
+    ...parsedInputs,
+    PR_NUMBER: prNumber.toString()
+  };
 
   if (!inputs.SUPRAENVS || !inputs.ENVS) {
     return res.status(400).send("Invalid command");
   }
 
   try {
+
     const token = await getInstallationToken(
       GITHUB_APP_ID,
       GITHUB_INSTALLATION_ID
     );
 
-    await axios.post(
-      `https://api.github.com/repos/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/actions/workflows/paas-maven-deploy-snapshots.yml/dispatches`,
+    const prResponse = await axios.get(
+      `https://api.github.com/repos/${repoOwner}/${repoName}/pulls/${prNumber}`,
       {
-        ref: "main",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/vnd.github+json"
+        }
+      }
+    );
+
+    const ref = prResponse.data.head.ref;
+
+    await axios.post(
+      `https://api.github.com/repos/${repoOwner}/${repoName}/actions/workflows/paas-maven-deploy-snapshots.yml/dispatches`,
+      {
+        ref,
         inputs
       },
       {
@@ -440,10 +504,15 @@ app.post("/webhook", async (req, res) => {
       }
     );
 
-    console.log("Workflow triggered");
+    console.log(
+      `Workflow triggered for ${repoOwner}/${repoName}`
+    );
 
   } catch (err) {
-    console.error(err.response?.data || err.message);
+
+    console.error(
+      JSON.stringify(err.response?.data || err.message, null, 2)
+    );
   }
 
   res.sendStatus(200);
@@ -456,7 +525,7 @@ app.listen(PORT || 3000, () => {
 
 ---
 
-# 14. .gitignore
+# .gitignore
 
 ```gitignore
 node_modules
@@ -466,22 +535,7 @@ private-key.pem
 
 ---
 
-# 15. Variables Entorno Render
-
-En Render → Environment Variables
-
-| Variable               | Valor                       |
-| ---------------------- | --------------------------- |
-| GITHUB_APP_ID          | 3725701                     |
-| GITHUB_INSTALLATION_ID | 132641794                   |
-| GITHUB_REPO_OWNER      | lgomezs                     |
-| GITHUB_REPO_NAME       | order-processing-temporalio |
-| PORT                   | 3000                        |
-| GITHUB_PRIVATE_KEY     | contenido PEM completo      |
-
----
-
-# 16. Crear Servicio Render
+# 5. Despliegue Render
 
 Plataforma:
 
@@ -489,7 +543,7 @@ https://render.com
 
 ---
 
-# 17. Configuración Render
+# Crear Web Service
 
 ## Runtime
 
@@ -511,13 +565,24 @@ npm start
 
 ---
 
-# 18. URL Final Render
+# Variables Entorno Render
+
+| Variable               | Valor                  |
+| ---------------------- | ---------------------- |
+| GITHUB_APP_ID          | App ID                 |
+| GITHUB_INSTALLATION_ID | Installation ID        |
+| PORT                   | 3000                   |
+| GITHUB_PRIVATE_KEY     | contenido PEM completo |
+
+---
+
+# URL Final
 
 ```text
 https://webhook-github-ey48.onrender.com
 ```
 
-Webhook GitHub App:
+Webhook:
 
 ```text
 https://webhook-github-ey48.onrender.com/webhook
@@ -525,37 +590,7 @@ https://webhook-github-ey48.onrender.com/webhook
 
 ---
 
-# 19. Flujo Final
-
-Comentario en PR:
-
-```bash
-/deploy-paas --supraenv des --env des
-```
-
-Flujo:
-
-```text
-PR Comment
-   ↓
-GitHub App Webhook
-   ↓
-Render Node.js Bot
-   ↓
-workflow_dispatch
-   ↓
-GitHub Actions
-   ↓
-Maven Build
-   ↓
-Docker Build
-   ↓
-Docker Push
-```
-
----
-
-# 20. Resultado Final
+# Resultado Final
 
 Ahora cualquier comentario:
 
@@ -563,10 +598,31 @@ Ahora cualquier comentario:
 /deploy-paas --supraenv des --env des
 ```
 
-dispara automáticamente:
+produce automáticamente:
 
+* detección webhook
 * workflow_dispatch
 * compilación Maven
 * build Docker
 * push DockerHub
-* despliegue snapshot
+* comentario éxito/error PR
+* soporte multi repositorio
+* branch dinámica del PR
+* despliegue centralizado desde Render
+
+---
+
+# Resultado Arquitectónico
+
+Se implementó una plataforma ChatOps distribuida basada en:
+
+* GitHub Apps
+* Webhooks
+* GitHub Actions
+* Node.js
+* Render
+* DockerHub
+* Maven
+* Pull Request Automation
+
+Con soporte multi-repo y feedback automático en PRs.
