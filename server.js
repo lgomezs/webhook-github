@@ -27,22 +27,25 @@ app.post("/webhook", async (req, res) => {
 
   const comment = req.body.comment?.body || "";
 
-  // Ignorar comentarios que no sean deploy
   if (!comment.startsWith("/deploy-paas")) {
     return res.sendStatus(200);
   }
 
-  // Repo dinámico
+  const issue = req.body.issue;
+
+  // Solo PRs
+  if (!issue.pull_request) {
+    console.log("Comment is not from a PR");
+    return res.sendStatus(200);
+  }
+
   const repoOwner = req.body.repository.owner.login;
   const repoName = req.body.repository.name;
 
-  // Branch del PR
-  const ref = req.body.pull_request.head.ref;
+  console.log("repoOwner = ", repoOwner + ", repoName = ", repoName);
 
-  // Número PR
-  const prNumber = req.body.issue.number;
+  const prNumber = issue.number;
 
-  // Parse command
   const parsedInputs = parseDeployCommand(comment);
 
   const inputs = {
@@ -60,6 +63,19 @@ app.post("/webhook", async (req, res) => {
       GITHUB_APP_ID,
       GITHUB_INSTALLATION_ID
     );
+
+    // Obtener PR completo
+    const prResponse = await axios.get(
+      `https://api.github.com/repos/${repoOwner}/${repoName}/pulls/${prNumber}`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/vnd.github+json"
+        }
+      }
+    );
+
+    const ref = prResponse.data.head.ref;
 
     await axios.post(
       `https://api.github.com/repos/${repoOwner}/${repoName}/actions/workflows/paas-maven-deploy-snapshots.yml/dispatches`,
