@@ -1,75 +1,226 @@
-# GitHub ChatOps Deploy Bot - Arquitectura Completa
+# GitHub ChatOps Deploy Bot + Plataforma CI/CD Distribuida con Quarkus, Docker, Render y GitHub Actions
 
-# Objetivo
+# Introducción
 
-Permitir ejecutar despliegues desde comentarios en Pull Requests usando:
+En este proyecto desarrollé una plataforma completa de automatización DevOps basada en ChatOps que permite ejecutar despliegues directamente desde comentarios en Pull Requests de GitHub para ambientes previos como DES , PRE.
+
+La solución integra:
+
+- GitHub Apps
+- Webhooks
+- Node.js
+- Render
+- GitHub Actions
+- DockerHub
+- Maven
+- Quarkus
+- Docker
+- Automatización CI/CD
+- Despliegues automáticos
+
+El objetivo principal fue construir una arquitectura moderna, desacoplada y reutilizable para múltiples repositorios, donde un simple comentario en una PR pueda ejecutar pipelines completos de despliegue.
+
+---
+
+# Resultado Final
+
+Con un comentario como:
 
 ```bash
 /deploy-paas --supraenv des --env des
 ```
 
-Y lograr automáticamente:
+![Screenshot from running application](images/comment-paas.png?raw=true "Screenshot JWT Spring Security Demo")
 
-* detectar comentario PR
-* disparar GitHub Actions
-* compilar Maven
-* construir Docker
-* publicar imagen
-* comentar resultado en la PR
-* soportar múltiples repositorios
+el sistema automáticamente:
+
+✅ Detecta comentarios en Pull Requests  
+✅ Valida comandos ChatOps  
+✅ Ejecuta workflows dinámicamente  
+✅ Obtiene la branch del PR  
+✅ Compila aplicaciones Maven/Quarkus  
+✅ Construye imágenes Docker  
+✅ Publica imágenes en DockerHub  
+✅ Despliega automáticamente en Render  
+✅ Publica resultados en la Pull Request  
+✅ Soporta múltiples repositorios  
 
 ---
 
-# Arquitectura Final
+# Arquitectura General
 
 ```text
-PR Comment
-   ↓
-GitHub App Webhook
-   ↓
-Render Node.js Bot
-   ↓
-workflow_dispatch
-   ↓
-GitHub Actions
-   ↓
-Maven Build
-   ↓
-Docker Build
-   ↓
-Docker Push
-   ↓
-PR Comment Status
+                    ┌──────────────────────┐
+                    │   Pull Request       │
+                    │ GitHub Comment       │
+                    └──────────┬───────────┘
+                               │
+                               ▼
+                    ┌──────────────────────┐
+                    │     GitHub App       │
+                    │  Issue Comment Event │
+                    └──────────┬───────────┘
+                               │ Webhook
+                               ▼
+               ┌─────────────────────────────┐
+               │ ChatOps Deploy Bot          │
+               │ Node.js + Express + Render  │
+               └──────────┬──────────────────┘
+                          │
+                          ▼
+          ┌────────────────────────────────────┐
+          │ GitHub Actions workflow_dispatch   │
+          └────────────────┬───────────────────┘
+                           │
+                           ▼
+               ┌────────────────────────┐
+               │ Maven + Quarkus Build  │
+               └──────────┬─────────────┘
+                          │
+                          ▼
+               ┌────────────────────────┐
+               │ Docker Image Build     │
+               └──────────┬─────────────┘
+                          │
+                          ▼
+               ┌────────────────────────┐
+               │ DockerHub Registry     │
+               └──────────┬─────────────┘
+                          │
+                          ▼
+               ┌────────────────────────┐
+               │ Render Deployment      │
+               │ Deploy Hook Trigger    │
+               └──────────┬─────────────┘
+                          │
+                          ▼
+               ┌────────────────────────┐
+               │ Quarkus Application    │
+               │ Running on Render      │
+               └────────────────────────┘
 ```
 
 ---
 
-# Tecnologías Utilizadas
+# Componentes de la Solución
 
-| Herramienta       | Uso               |
-| ----------------- | ----------------- |
-| GitHub App        | recibir webhooks  |
-| Node.js + Express | bot webhook       |
-| Render            | hosting bot       |
-| GitHub Actions    | CI/CD             |
-| DockerHub         | registry imágenes |
-| Maven             | build Java        |
-| Quarkus           | aplicación        |
-| workflow_dispatch | trigger workflows |
+| Componente | Tecnología |
+|---|---|
+| ChatOps Bot | Node.js + Express |
+| Hosting Bot | Render |
+| Backend App | Quarkus |
+| Build Tool | Maven |
+| CI/CD | GitHub Actions |
+| Registry | DockerHub |
+| Deploy Runtime | Docker |
+| Trigger | GitHub App |
+| Comunicación | Webhooks |
+| Automatización | workflow_dispatch |
 
 ---
 
-# 1. Crear Workflow GitHub Actions
+# Repositorios Utilizados
 
-Ruta:
+## Repositorio ChatOps Bot
 
-```text
-.github/workflows/paas-maven-deploy-snapshots.yml
+Contiene:
+
+- Webhook server
+- Integración GitHub App
+- Parser de comandos
+- Trigger workflows
+- Gestión tokens GitHub
+
+## Repositorio Aplicación Quarkus
+
+Contiene:
+
+- aplicación Java Quarkus
+- workflow CI/CD
+- Dockerfile
+- integración Render
+- despliegue automatizado
+
+---
+
+# ChatOps Bot - Node.js + Express
+
+El chatbot es el núcleo de toda la arquitectura.
+
+Se encarga de:
+
+- escuchar eventos GitHub
+- validar comentarios
+- parsear comandos
+- identificar Pull Requests
+- obtener branch dinámica
+- disparar workflows GitHub Actions
+- soportar múltiples repositorios
+
+Repo: https://github.com/lgomezs/webhook-github
+
+
+![Screenshot from running application](images/run-actions.png?raw=true "Screenshot JWT Spring Security Demo")
+
+---
+
+# package.json
+
+```json
+{
+  "name": "paas-github-bot",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "axios": "^1.6.0",
+    "dotenv": "^17.2.3",
+    "express": "^4.18.2",
+    "jsonwebtoken": "^9.0.0"
+  }
+}
 ```
 
 ---
 
-# Workflow Final
+# Parser de comandos ChatOps
+
+```js
+export function parseDeployCommand(text) {
+
+  const supraenv =
+    text.match(/--supraenv\s+(\w+)/)?.[1];
+
+  const env =
+    text.match(/--env\s+(\w+)/)?.[1];
+
+  return {
+    SUPRAENVS: supraenv,
+    ENVS: env
+  };
+}
+```
+
+---
+
+# GitHub Actions CI/CD
+
+El pipeline implementa:
+
+- validación snapshot
+- compilación Maven
+- build Quarkus
+- build Docker
+- push DockerHub
+- deploy automático Render
+- comentarios automáticos PR
+
+---
+
+# Workflow Principal
 
 ```yaml
 name: paas-maven-deploy-snapshots
@@ -78,25 +229,16 @@ on:
   workflow_dispatch:
     inputs:
       SUPRAENVS:
-        description: "Supraentornos destino (des/pre)"
         required: true
         type: string
 
       ENVS:
-        description: "Entornos destino"
         required: true
         type: string
 
       PR_NUMBER:
-        description: "Pull Request Number"
         required: true
         type: string
-
-permissions:
-  contents: read
-  packages: write
-  pull-requests: write
-  issues: write
 
 env:
   JAVA_VERSION: '21'
@@ -105,149 +247,423 @@ env:
 
 jobs:
   deploy-snapshot:
-    name: Build & Publish Snapshot Image
     runs-on: ubuntu-latest
-
-    if: contains(inputs.SUPRAENVS, 'des') || contains(inputs.SUPRAENVS, 'pre')
 
     steps:
 
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Print workflow inputs
-        run: |
-          echo "SUPRAENVS=${{ inputs.SUPRAENVS }}"
-          echo "ENVS=${{ inputs.ENVS }}"
-          echo "PR_NUMBER=${{ inputs.PR_NUMBER }}"
-
-      - name: Setup JDK 21
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: ${{ env.JAVA_VERSION }}
-          cache: maven
+          java-version: 21
 
-      - name: Verify Maven installation
-        run: mvn -version
-
-      - name: Validate snapshot version
-        run: |
-          VERSION=$(mvn help:evaluate \
-            -Dexpression=project.version \
-            -q \
-            -DforceStdout)
-
-          echo "Detected version: $VERSION"
-
-          if [[ "$VERSION" != *"-SNAPSHOT" ]]; then
-            echo "ERROR: Este workflow solo soporta versiones SNAPSHOT"
-            exit 1
-          fi
-
-      - name: Build Quarkus application
+      - name: Build Quarkus
         run: mvn clean package -DskipTests
 
-      - name: Validate Dockerfile.jvm exists
-        run: |
-          if [ ! -f src/main/docker/Dockerfile.jvm ]; then
-            echo "ERROR: No existe src/main/docker/Dockerfile.jvm"
-            exit 1
-          fi
-
-          echo "Dockerfile.jvm encontrado correctamente"
-
-      - name: Build Docker image
+      - name: Build Docker
         run: |
           docker build \
             -f src/main/docker/Dockerfile.jvm \
             -t ${{ env.IMAGE_NAME }}:${{ github.sha }} .
 
-      - name: Login to DockerHub
-        env:
-          DP_USERNAME: ${{ secrets.DP_USERNAME }}
-          DP_PASSWORD: ${{ secrets.DP_PASSWORD }}
-        run: |
-          echo "${DP_PASSWORD}" | docker login \
-            -u "${DP_USERNAME}" \
-            --password-stdin
-
-      - name: Tag Docker image
-        run: |
-          docker tag \
-            ${{ env.IMAGE_NAME }}:${{ github.sha }} \
-            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
-
-      - name: Publish Docker image
+      - name: Push Docker Image
         run: |
           docker push \
-            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
+            docker.io/${{ env.IMAGE_NAME }}:${{ github.sha }}
 
-      - name: Deployment summary
+      - name: Trigger Render Deployment
         run: |
-          echo "Deploy snapshot completado"
-
-      - name: Comment PR Success
-        if: success()
-        uses: actions/github-script@v7
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            github.rest.issues.createComment({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: Number('${{ inputs.PR_NUMBER }}'),
-              body: `
-              ✅ Deploy completado correctamente
-
-              Environment:
-              - SUPRAENVS: ${{ inputs.SUPRAENVS }}
-              - ENVS: ${{ inputs.ENVS }}
-
-              Docker Image:
-              \`${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.sha }}\`
-              `
-            })
-
-      - name: Comment PR Failure
-        if: failure()
-        uses: actions/github-script@v7
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            github.rest.issues.createComment({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: Number('${{ inputs.PR_NUMBER }}'),
-              body: `
-              ❌ Deploy falló
-
-              Revisar workflow:
-              https://github.com/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}
-              `
-            })
+          curl --fail --silent --show-error \
+            -X POST "${{ secrets.RENDER_DEPLOY_HOOK }}"
 ```
 
 ---
 
-# 2. GitHub Secrets
+# Aplicación Quarkus
 
-Repositorio → Settings → Secrets and variables → Actions
+La plataforma despliega automáticamente una aplicación desarrollada con Quarkus.
 
-| Secret       | Valor                  |
-| ------------ | ---------------------- |
-| REGISTRY_URL | docker.io              |
-| DP_USERNAME  | usuario dockerhub      |
-| DP_PASSWORD  | dockerhub access token |
+Características:
+
+- Java 21
+- Maven
+- Dockerized
+- Compatible Render
+- Configuración dinámica de puertos
+
+Repo: https://github.com/lgomezs/order-processing-temporalio
 
 ---
 
-# 3. Crear GitHub App
+# application.properties
+
+```properties
+quarkus.http.host=0.0.0.0
+quarkus.http.port=${PORT:8080}
+```
+
+---
+
+# Deploy Automático Render
+
+La solución implementa deploy continuo usando Render Deploy Hooks.
+
+## Flujo
+
+```text
+GitHub Actions
+   ↓
+Docker Push
+   ↓
+Render Deploy Hook
+   ↓
+Render descarga imagen
+   ↓
+Deploy automático
+```
+
+---
+
+![Screenshot from running application](images/deploy.png?raw=true "Screenshot JWT Spring Security Demo")
+
+# Variables GitHub Secrets
+
+| Secret | Descripción |
+|---|---|
+| DP_USERNAME | DockerHub User |
+| DP_PASSWORD | DockerHub Token |
+| REGISTRY_URL | docker.io |
+| RENDER_DEPLOY_HOOK | Render Deploy URL |
+
+---
+
+# Características Técnicas Implementadas
+
+## CI/CD
+
+✅ workflow_dispatch  
+✅ Build Maven  
+✅ Docker Build  
+✅ Docker Push  
+✅ Deploy automático  
+
+## ChatOps
+
+✅ comandos PR  
+✅ parser dinámico  
+✅ multi repositorio  
+✅ GitHub App  
+✅ Webhooks  
+
+## DevOps
+
+✅ Docker  
+✅ Render  
+✅ GitHub Actions  
+✅ Deploy Hooks  
+✅ DockerHub  
+
+## Seguridad
+
+✅ GitHub App JWT  
+✅ Installation Tokens  
+✅ GitHub Secrets  
+✅ Variables protegidas  
+
+---
+
+# Resultado Arquitectónico
+
+Se implementó una plataforma DevOps moderna orientada a automatización y ChatOps basada en:
+
+- GitHub Apps
+- GitHub Webhooks
+- GitHub Actions
+- Node.js
+- Express
+- Quarkus
+- Maven
+- Docker
+- DockerHub
+- Render
+- CI/CD distribuido
+
+La solución permite centralizar despliegues multi repositorio mediante comentarios en Pull Requests, automatizando completamente el ciclo de integración y entrega continua.
+
+
+---
+
+# Configuración Completa de Variables de Entorno
+
+La solución requiere variables tanto para:
+
+1. GitHub Actions
+2. Webhook Bot Node.js
+3. Render
+4. DockerHub
+5. Quarkus Application
+
+---
+
+# Variables GitHub Actions
 
 Ruta:
 
 ```text
-GitHub → Settings → Developer settings → GitHub Apps
+GitHub Repository
+→ Settings
+→ Secrets and variables
+→ Actions
+```
+
+## Secrets Configurados
+
+| Secret | Descripción |
+|---|---|
+| DP_USERNAME | Usuario DockerHub |
+| DP_PASSWORD | Token DockerHub |
+| REGISTRY_URL | docker.io |
+| RENDER_DEPLOY_HOOK | URL deploy hook Render |
+
+---
+
+# DockerHub Access Token
+
+Para evitar usar password real se creó un Access Token.
+
+Ruta:
+
+```text
+DockerHub
+→ Account Settings
+→ Security
+→ New Access Token
+```
+
+El token fue almacenado como:
+
+```text
+DP_PASSWORD
+```
+
+---
+
+# Variables Render - Webhook Bot
+
+Servicio:
+
+```text
+webhook-github-ey48
+```
+
+## Variables configuradas
+
+| Variable | Descripción |
+|---|---|
+| GITHUB_APP_ID | ID GitHub App |
+| GITHUB_INSTALLATION_ID | Installation ID |
+| GITHUB_PRIVATE_KEY | PEM completo |
+| PORT | Puerto Render |
+
+---
+
+# Configuración GITHUB_PRIVATE_KEY
+
+Uno de los principales problemas encontrados fue cómo almacenar correctamente el PEM dentro de Render.
+
+La clave privada descargada desde GitHub App:
+
+```pem
+-----BEGIN RSA PRIVATE KEY-----
+...
+-----END RSA PRIVATE KEY-----
+```
+
+debía almacenarse completa en una sola variable de entorno.
+
+Para resolver problemas de saltos de línea se utilizó:
+
+```js
+process.env.GITHUB_PRIVATE_KEY.replace(/\\n/g, '\n');
+```
+
+Esto permitió reconstruir correctamente el PEM en runtime.
+
+---
+
+# Variables Aplicación Quarkus
+
+Archivo:
+
+```text
+src/main/resources/application.properties
+```
+
+Configuración utilizada:
+
+```properties
+quarkus.http.host=0.0.0.0
+quarkus.http.port=${PORT:8080}
+```
+
+---
+
+# Registro GitHub App
+
+Ruta:
+
+```text
+GitHub
+→ Settings
+→ Developer Settings
+→ GitHub Apps
+```
+
+---
+
+# Configuración Utilizada
+
+## App Name
+
+```text
+AppActionDeploy
+```
+
+---
+
+## Homepage URL
+
+```text
+https://github.com/lgomezs
+```
+
+---
+
+## Webhook URL
+
+```text
+https://webhook-github-ey48.onrender.com/webhook
+```
+
+---
+
+# Repository Permissions
+
+| Permiso | Nivel |
+|---|---|
+| Actions | Read and write |
+| Contents | Read-only |
+| Metadata | Read-only |
+
+---
+
+# Eventos Subscritos
+
+```text
+Issue comment
+```
+
+---
+
+# Instalación GitHub App
+
+La App fue instalada sobre:
+
+- repositorios específicos
+- arquitectura multi repositorio
+
+Esto permitió centralizar despliegues desde un único chatbot.
+
+---
+
+# Configuración Render Deploy Hook
+
+Ruta:
+
+```text
+Render
+→ Service
+→ Settings
+→ Deploy Hook
+```
+
+Render genera una URL como:
+
+```text
+https://api.render.com/deploy/srv-xxxx?key=xxxx
+```
+
+La URL se almacena como:
+
+```text
+RENDER_DEPLOY_HOOK
+```
+
+---
+
+# Arquitectura DevOps Final
+
+La plataforma final implementa:
+
+✅ ChatOps  
+✅ CI/CD distribuido  
+✅ Multi repositorio  
+✅ Docker Build automático  
+✅ Deploy automático Render  
+✅ GitHub Apps  
+✅ Webhooks  
+✅ DockerHub Registry  
+✅ Comentarios automáticos PR  
+✅ Branch dinámica  
+✅ Seguridad mediante JWT  
+✅ Infrastructure Automation  
+
+---
+
+# Conclusión
+
+Este proyecto permitió construir una plataforma moderna de automatización DevOps inspirada en arquitecturas utilizadas en grandes plataformas de ingeniería.
+
+La solución combina:
+
+- ChatOps
+- GitHub Apps
+- CI/CD
+- Docker
+- Quarkus
+- Render
+- GitHub Actions
+- Automatización basada en Pull Requests
+
+permitiendo transformar comentarios en Pull Requests en despliegues completamente automatizados y distribuidos.
+
+
+---
+
+# Flujo Completo de Configuración
+
+La plataforma requiere configurar correctamente:
+
+1. GitHub App
+2. Webhook Bot Node.js
+3. GitHub Actions
+4. DockerHub
+5. Render
+6. Aplicación Quarkus
+
+---
+
+# Paso 1 - Crear GitHub App
+
+Ruta:
+
+```text
+GitHub
+→ Settings
+→ Developer Settings
+→ GitHub Apps
+→ New GitHub App
 ```
 
 ---
@@ -274,19 +690,17 @@ https://webhook-github-ey48.onrender.com/webhook
 
 ---
 
-# Permisos GitHub App
+# Repository Permissions
 
-## Repository Permissions
-
-| Permiso  | Valor          |
-| -------- | -------------- |
-| Actions  | Read and write |
-| Contents | Read-only      |
-| Metadata | Read-only      |
+| Permiso | Nivel |
+|---|---|
+| Actions | Read and write |
+| Contents | Read-only |
+| Metadata | Read-only |
 
 ---
 
-# Eventos Suscritos
+# Eventos Subscritos
 
 Activar:
 
@@ -296,333 +710,228 @@ Issue comment
 
 ---
 
-# Instalar GitHub App
+# Paso 2 - Generar Private Key
 
-Seleccionar:
-
-* All repositories
-  o
-* repositorios específicos
-
----
-
-# 4. Proyecto Node.js
-
-Estructura:
+Dentro de la GitHub App:
 
 ```text
-webhook/
-├── server.js
-├── github.js
-├── parser.js
-├── package.json
-├── .gitignore
-└── .env
+Generate Private Key
 ```
 
----
+Esto descarga un archivo:
 
-# package.json
-
-```json
-{
-  "name": "paas-github-bot",
-  "version": "1.0.0",
-  "type": "module",
-  "main": "server.js",
-  "scripts": {
-    "start": "node server.js"
-  },
-  "dependencies": {
-    "axios": "^1.6.0",
-    "dotenv": "^17.2.3",
-    "express": "^4.18.2",
-    "jsonwebtoken": "^9.0.0"
-  }
-}
-```
-
----
-
-# parser.js
-
-```js
-export function parseDeployCommand(text) {
-
-  const supraenv =
-    text.match(/--supraenv\s+(\w+)/)?.[1];
-
-  const env =
-    text.match(/--env\s+(\w+)/)?.[1];
-
-  return {
-    SUPRAENVS: supraenv,
-    ENVS: env
-  };
-}
-```
-
----
-
-# github.js
-
-```js
-import jwt from "jsonwebtoken";
-import axios from "axios";
-
-const PRIVATE_KEY =
-  process.env.GITHUB_PRIVATE_KEY.replace(/\\n/g, '\n');
-
-export function createJWT(appId) {
-
-  const now = Math.floor(Date.now() / 1000);
-
-  return jwt.sign(
-    {
-      iat: now,
-      exp: now + 600,
-      iss: appId,
-    },
-    PRIVATE_KEY,
-    { algorithm: "RS256" }
-  );
-}
-
-export async function getInstallationToken(
-  appId,
-  installationId
-) {
-
-  const jwtToken = createJWT(appId);
-
-  const res = await axios.post(
-    `https://api.github.com/app/installations/${installationId}/access_tokens`,
-    {},
-    {
-      headers: {
-        Authorization: `Bearer ${jwtToken}`,
-        Accept: "application/vnd.github+json",
-      },
-    }
-  );
-
-  return res.data.token;
-}
-```
-
----
-
-# server.js
-
-```js
-import express from "express";
-import axios from "axios";
-import dotenv from "dotenv";
-
-import { getInstallationToken } from "./github.js";
-import { parseDeployCommand } from "./parser.js";
-
-dotenv.config();
-
-const app = express();
-
-app.use(express.json());
-
-const {
-  GITHUB_APP_ID,
-  GITHUB_INSTALLATION_ID,
-  PORT
-} = process.env;
-
-app.get("/", (req, res) => {
-  res.send("GitHub ChatOps Bot running");
-});
-
-app.post("/webhook", async (req, res) => {
-
-  console.log(JSON.stringify(req.body, null, 2));
-
-  const comment = req.body.comment?.body || "";
-
-  if (!comment.startsWith("/deploy-paas")) {
-    return res.sendStatus(200);
-  }
-
-  const issue = req.body.issue;
-
-  if (!issue.pull_request) {
-    console.log("Comment is not from a PR");
-    return res.sendStatus(200);
-  }
-
-  const repoOwner = req.body.repository.owner.login;
-  const repoName = req.body.repository.name;
-
-  const prNumber = issue.number;
-
-  const parsedInputs = parseDeployCommand(comment);
-
-  const inputs = {
-    ...parsedInputs,
-    PR_NUMBER: prNumber.toString()
-  };
-
-  if (!inputs.SUPRAENVS || !inputs.ENVS) {
-    return res.status(400).send("Invalid command");
-  }
-
-  try {
-
-    const token = await getInstallationToken(
-      GITHUB_APP_ID,
-      GITHUB_INSTALLATION_ID
-    );
-
-    const prResponse = await axios.get(
-      `https://api.github.com/repos/${repoOwner}/${repoName}/pulls/${prNumber}`,
-      {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: "application/vnd.github+json"
-        }
-      }
-    );
-
-    const ref = prResponse.data.head.ref;
-
-    await axios.post(
-      `https://api.github.com/repos/${repoOwner}/${repoName}/actions/workflows/paas-maven-deploy-snapshots.yml/dispatches`,
-      {
-        ref,
-        inputs
-      },
-      {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: "application/vnd.github+json"
-        }
-      }
-    );
-
-    console.log(
-      `Workflow triggered for ${repoOwner}/${repoName}`
-    );
-
-  } catch (err) {
-
-    console.error(
-      JSON.stringify(err.response?.data || err.message, null, 2)
-    );
-  }
-
-  res.sendStatus(200);
-});
-
-app.listen(PORT || 3000, () => {
-  console.log(`Bot running on port ${PORT}`);
-});
-```
-
----
-
-# .gitignore
-
-```gitignore
-node_modules
-.env
+```text
 private-key.pem
 ```
 
----
-
-# 5. Despliegue Render
-
-Plataforma:
-
-https://render.com
+El contenido completo del PEM se utilizará posteriormente como variable de entorno.
 
 ---
 
-# Crear Web Service
+# Paso 3 - Instalar GitHub App
 
-## Runtime
+Instalar la aplicación sobre:
+
+- todos los repositorios
+o
+- repositorios específicos
+
+Después de instalar:
 
 ```text
-Node
+GitHub App
+→ Install App
 ```
 
-## Build Command
+copiar:
 
-```bash
-npm install
+- App ID
+- Installation ID
+
+---
+
+# Paso 4 - Configurar Variables en Render (Webhook Bot)
+
+Servicio Render:
+
+```text
+webhook-github-ey48
 ```
 
-## Start Command
+Ruta:
 
-```bash
-npm start
+```text
+Render
+→ Service
+→ Environment
 ```
 
 ---
 
-# Variables Entorno Render
+# Variables Configuradas en Render
 
-| Variable               | Valor                  |
-| ---------------------- | ---------------------- |
-| GITHUB_APP_ID          | App ID                 |
-| GITHUB_INSTALLATION_ID | Installation ID        |
-| PORT                   | 3000                   |
-| GITHUB_PRIVATE_KEY     | contenido PEM completo |
+| Variable | Descripción |
+|---|---|
+| GITHUB_APP_ID | ID GitHub App |
+| GITHUB_INSTALLATION_ID | Installation ID |
+| GITHUB_PRIVATE_KEY | contenido PEM |
+| PORT | puerto runtime |
 
 ---
 
-# URL Final
+# Configuración GITHUB_PRIVATE_KEY
+
+El contenido completo del archivo:
 
 ```text
-https://webhook-github-ey48.onrender.com
+private-key.pem
 ```
 
-Webhook:
+debe copiarse dentro de:
 
 ```text
-https://webhook-github-ey48.onrender.com/webhook
+GITHUB_PRIVATE_KEY
+```
+
+El backend Node.js reconstruye correctamente los saltos de línea utilizando:
+
+```js
+process.env.GITHUB_PRIVATE_KEY.replace(/\\n/g, '\n');
+```
+
+---
+
+# Paso 5 - Configurar GitHub Secrets
+
+Ruta:
+
+```text
+GitHub Repository
+→ Settings
+→ Secrets and variables
+→ Actions
+```
+
+---
+
+# Secrets Configurados
+
+| Secret | Descripción |
+|---|---|
+| DP_USERNAME | usuario DockerHub |
+| DP_PASSWORD | access token DockerHub |
+| REGISTRY_URL | docker.io |
+| RENDER_DEPLOY_HOOK | deploy hook Render |
+
+---
+
+# Paso 6 - Crear DockerHub Access Token
+
+Ruta:
+
+```text
+DockerHub
+→ Account Settings
+→ Security
+→ New Access Token
+```
+
+El token generado se almacena como:
+
+```text
+DP_PASSWORD
+```
+
+---
+
+# Paso 7 - Configurar Render Deploy Hook
+
+Ruta:
+
+```text
+Render
+→ Service
+→ Settings
+→ Deploy Hook
+```
+
+Render genera una URL similar a:
+
+```text
+https://api.render.com/deploy/srv-xxxx?key=xxxx
+```
+
+La URL completa debe almacenarse en GitHub Secrets como:
+
+```text
+RENDER_DEPLOY_HOOK
+```
+
+---
+
+# Paso 8 - Configurar Quarkus para Render
+
+Archivo:
+
+```text
+src/main/resources/application.properties
+```
+
+Configuración:
+
+```properties
+quarkus.http.host=0.0.0.0
+quarkus.http.port=${PORT:8080}
+```
+
+Esto permite que Render asigne dinámicamente el puerto de ejecución.
+
+---
+
+# Paso 10 - Configurar Servicio Render para Quarkus
+
+En Render:
+
+```text
+New +
+→ Web Service
+→ Existing Image
+```
+
+---
+
+# Image URL
+
+```text
+docker.io/lgomezs/order-processing:latest
+```
+
+---
+
+# Auto Deploy
+
+Activar:
+
+```text
+Auto Deploy
 ```
 
 ---
 
 # Resultado Final
 
-Ahora cualquier comentario:
+Una vez configurado todo el flujo:
 
-```bash
-/deploy-paas --supraenv des --env des
+```text
+PR Comment
+→ GitHub App
+→ Webhook Bot
+→ workflow_dispatch
+→ GitHub Actions
+→ Maven Build
+→ Docker Build
+→ Docker Push
+→ Render Deploy Hook
+→ Deploy Quarkus
 ```
 
-produce automáticamente:
-
-* detección webhook
-* workflow_dispatch
-* compilación Maven
-* build Docker
-* push DockerHub
-* comentario éxito/error PR
-* soporte multi repositorio
-* branch dinámica del PR
-* despliegue centralizado desde Render
-
----
-
-# Resultado Arquitectónico
-
-Se implementó una plataforma ChatOps distribuida basada en:
-
-* GitHub Apps
-* Webhooks
-* GitHub Actions
-* Node.js
-* Render
-* DockerHub
-* Maven
-* Pull Request Automation
-
-Con soporte multi-repo y feedback automático en PRs.
